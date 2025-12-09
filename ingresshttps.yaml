@@ -1,0 +1,142 @@
+# Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+# App1: Nginx Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deploy
+  namespace: demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:stable
+        ports:
+        - containerPort: 80
+---
+# App1: Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-svc
+  namespace: demo
+spec:
+  selector:
+    app: nginx
+  ports:
+  - port: 80
+    targetPort: 80
+  type: ClusterIP
+---
+# App2: HTTPD Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: httpd-deploy
+  namespace: demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: httpd
+  template:
+    metadata:
+      labels:
+        app: httpd
+    spec:
+      containers:
+      - name: httpd
+        image: httpd:2.4
+        ports:
+        - containerPort: 80
+---
+# App2: Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: httpd-svc
+  namespace: demo
+spec:
+  selector:
+    app: httpd
+  ports:
+  - port: 80
+    targetPort: 80
+  type: ClusterIP
+---
+# Ingress con ALB + HTTPS + redirección HTTP → HTTPS
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-ingress
+  namespace: demo
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+
+    # Certificado ACM
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:927751790626:certificate/67cdd5cf-3837-441d-9840-f3fe53fd630c
+
+    # Puertos del ALB: HTTP (80) y HTTPS (443)
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+
+    # Redirige HTTP → HTTPS
+    alb.ingress.kubernetes.io/actions.ssl-redirect: >
+      {"Type": "redirect", "RedirectConfig": { "Protocol": "HTTPS", "Port": "443", "StatusCode": "HTTP_301"}}
+
+spec:
+  ingressClassName: alb
+  rules:
+    # App1
+    - host: app1.randstad.com.ar
+      http:
+        paths:
+          # redirection HTTP → HTTPS
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ssl-redirect
+                port:
+                  name: use-annotation
+          # backend real
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nginx-svc
+                port:
+                  number: 80
+
+    # App2
+    - host: app2.randstad.com.ar
+      http:
+        paths:
+          # redirection HTTP → HTTPS
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ssl-redirect
+                port:
+                  name: use-annotation
+          # backend real
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: httpd-svc
+                port:
+                  number: 80

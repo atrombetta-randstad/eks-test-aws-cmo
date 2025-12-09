@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  # **Corrección Principal: El nombre del recurso debe ir aquí.**
+  name: nginx-deployment
+  labels:
+    app: nginx-deployment
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      # Debe coincidir con las etiquetas de la plantilla del Pod
+      app: nginx-deployment
+  template:
+    metadata:
+      labels:
+        # Etiquetas del Pod, que son seleccionadas por el selector
+        app: nginx-deployment 
+    spec:
+      containers:
+      - image: nginx:1.20
+        name: nginx

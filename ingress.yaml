@@ -1,0 +1,66 @@
+---
+# 1. Deployment (La aplicación Nginx)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-web-deployment
+  labels:
+    app: nginx-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nginx-web
+  template:
+    metadata:
+      labels:
+        app: nginx-web
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:latest
+        ports:
+        - containerPort: 80
+---
+# 2. Service (El punto de entrada interno: ClusterIP)
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-web-clusterip-service
+  labels:
+    app: nginx-web
+spec:
+  # El Service es interno, no usa NodePort ni LoadBalancer
+  type: ClusterIP
+  selector:
+    app: nginx-web
+  ports:
+    - protocol: TCP
+      port: 80      # Puerto del Service
+      targetPort: 80 # Puerto del contenedor Nginx
+---
+# 3. Ingress (La regla que crea el Load Balancer de AWS)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nginx-web-ingress
+  annotations:
+    # 💡 Anotaciones clave para AWS Load Balancer Controller
+    # Especifica que debe usar un Application Load Balancer (ALB)
+    kubernetes.io/ingress.class: alb
+    # Define el tipo de balanceador que se creará: application
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # Elimina los conflictos que podías tener antes, ya que el Ingress Controller
+    # es el único responsable de exponer el servicio.
+    alb.ingress.kubernetes.io/target-type: ip
+spec:
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: nginx-web-clusterip-service # Apunta al Service ClusterIP
+            port:
+              number: 80

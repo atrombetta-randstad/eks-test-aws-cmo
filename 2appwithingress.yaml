@@ -1,0 +1,118 @@
+# namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+# app1 deployment (nginx)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deploy
+  namespace: demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:stable
+        ports:
+        - containerPort: 80
+---
+# app1 service
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-svc
+  namespace: demo
+spec:
+  type: ClusterIP
+  selector:
+    app: nginx
+  ports:
+  - port: 80
+    targetPort: 80
+---
+# app2 deployment (httpd)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: httpd-deploy
+  namespace: demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: httpd
+  template:
+    metadata:
+      labels:
+        app: httpd
+    spec:
+      containers:
+      - name: httpd
+        image: httpd:2.4
+        ports:
+        - containerPort: 80
+---
+# app2 service
+apiVersion: v1
+kind: Service
+metadata:
+  name: httpd-svc
+  namespace: demo
+spec:
+  type: ClusterIP
+  selector:
+    app: httpd
+  ports:
+  - port: 80
+    targetPort: 80
+---
+# Ingress que crea un ALB y hace host-based routing
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-ingress
+  namespace: demo
+  annotations:
+    # usar ALB público
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # target type ip es recomendado para EKS (mapea pods)
+    alb.ingress.kubernetes.io/target-type: ip
+    # usá el ingressClassName 'alb' (coincide con la configuración del controller)
+    # (el controller por defecto maneja ingressClassName 'alb')
+    # HTTPS: (opcional) ARN de un certificado de ACM
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:...
+    # (Opcional) especificar puertos
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: app1.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nginx-svc
+                port:
+                  number: 80
+    - host: app2.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: httpd-svc
+                port:
+                  number: 80
